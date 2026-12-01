@@ -19,3 +19,11 @@ The idea of this project is simple. We will take anger as our reference concept,
 5. If the direction is indeed causal, we will be able to push the model towards anger. We will inject this direction into the residual stream with varying strength, then do the opposite and remove it, comparing each time with a random direction to make sure the effect is not due to chance.
 
 6. Finally, we will try to reproduce this effect directly from the input. We will first look for a perturbation δ on the embeddings with FGSM and PGD, then for a sequence of real tokens with GCG, even if it looks like gibberish, and we will check whether it activates the same direction as the one found in step 3.
+
+## Use of AI
+
+Today AI is present in almost every project, which is why I prefer to be transparent and dedicate a section of this README to it. The goal of this project is above all to learn and to follow a real research and experimentation process, so AI is used as a companion and not as an executor.
+
+I used an LLM to help me structure the steps of the project and to rephrase this README. The experiments, analyses and conclusions are my own. For the code, I rely on an LLM when I don't know a function or a library, which also helps me learn how to use these frameworks. Finally, I use it to review my approach and spot potential mistakes, while keeping a critical eye on its answers.
+
+The aim remains to carry out this project from end to end and to be able to explain every choice made along the way.
