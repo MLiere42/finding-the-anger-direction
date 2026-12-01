@@ -19,3 +19,12 @@ L'idée de ce projet est simple. Nous allons prendre la colère comme concept de
 5. Si la direction est bien causale, on va pouvoir pousser le modèle vers la colère. Nous allons injecter cette direction dans le flux résiduel avec une intensité variable, puis à l'inverse la retirer, en comparant à chaque fois avec une direction aléatoire pour être sûr que l'effet ne vient pas du hasard.
    
 6. Pour finir, on va essayer de retrouver cet effet directement depuis l'entrée. Nous allons d'abord chercher une perturbation δ sur les embeddings avec FGSM et PGD, puis une suite de vrais tokens avec GCG, même si elle ressemble à du charabia, et on vérifiera si elle active la même direction que celle trouvée à l'étape 3.
+
+
+## Utilisation de l'IA
+
+Aujourd'hui l'IA est présente dans presque tous les projets, c'est pour cela que je préfère être transparent et lui dédier une partie de ce README. Le but de ce projet est avant tout d'apprendre et d'avoir une vraie démarche de recherche et d'expérimentation, donc l'IA est utilisée comme un accompagnateur et pas comme un exécutant.
+
+J'ai utilisé un LLM pour m'aider à structurer les étapes du projet et à reformuler ce README. Les expériences, les analyses et les conclusions sont les miennes. Pour le code, je m'appuie sur un LLM quand je ne connais pas une fonction ou une bibliothèque, ce qui me permet aussi d'apprendre à utiliser ces frameworks. Je m'en sers enfin pour relire ma démarche et repérer d'éventuelles erreurs, tout en gardant un regard critique sur ses réponses.
+
+L'objectif reste de mener ce projet de bout en bout et de pouvoir expliquer chaque choix qui y a été fait.
