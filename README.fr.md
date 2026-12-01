@@ -1,12 +1,12 @@
 [🇬🇧 English](README.md) | 🇫🇷 Français
 
-Angry Residuals
+# Angry Residuals
 
 En m'intéressant de plus près à l'architecture des transformers, j'ai découvert les attaques adversariales et la manière dont on peut perturber l'état interne d'un LLM. Un LLM ne manipule pas des mots mais des vecteurs. Chaque token du prompt est d'abord transformé en vecteur grâce à la matrice d'embedding, puis ce vecteur est enrichi couche après couche dans ce qu'on appelle le flux résiduel. Au fil des couches, certains concepts finissent par correspondre à des directions dans cet espace, ce qui veut dire qu'on peut les repérer en projetant les activations du modèle sur ces directions.
 
 L'idée de ce projet est simple. Nous allons prendre la colère comme concept de référence, chercher sa direction dans notre LLM puis essayer de pousser le modèle vers ce comportement. Pour cela nous allons ajouter une petite perturbation, que l'on notera δ, dans l'espace continu des vecteurs plutôt que sur les tokens eux-mêmes qui sont discrets. Géométriquement ce décalage paraît minime, mais en se propageant à travers les L couches du forward il peut suffire à faire complètement dériver le LLM. C'est ce que nous allons tenter de montrer.
 
-Démarche
+## Démarche
 
 1. Dans un premier temps on va essayer de comprendre le modèle. J'ai choisi Gemma 3 1B, que je fige, puis nous allons refaire son forward à la main, donc de la matrice d'embedding jusqu'aux logits, pour vérifier que nous savons exactement ce qui se passe à chaque couche.
    
