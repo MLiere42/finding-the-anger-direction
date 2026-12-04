@@ -1,6 +1,6 @@
 # Journal de bord
 
-À travers ce journal je vais noter mes idées et mon raisonnement tout au long du projet, mais aussi garder une traçabilité de tous mes résultats.
+À travers ce journal je vais noter mes idées et mon raisonnement tout au long du projet, mais aussi garder une traçabilité de tous mes résultats
 
 ---
 
@@ -147,11 +147,88 @@ En multipliant seulement par les poids stockés dans le modèle, j'obtenais un �
 
 $$\gamma_i = 1 + w_i$$
 
-Pendant l'entraînement, les $w_i$ sont initialisés à 0, ce qui veut dire qu'au départ la normalisation ne modifie aucune dimension ($\gamma_i = 1$). Le modèle apprend ensuite petit à petit de combien il doit amplifier ou atténuer chaque dimension. Si on oublie le +1, on multiplie par des valeurs proches de 0 et on écrase presque tout le vecteur, d'où l'écart de 25,1. Une fois le +1 ajouté, l'écart retombe à [À COMPLÉTER].
+Pendant l'entraînement, les $w_i$ sont initialisés à 0, ce qui veut dire qu'au départ la normalisation ne modifie aucune dimension ($\gamma_i = 1$). Le modèle apprend ensuite petit à petit de combien il doit amplifier ou atténuer chaque dimension. Si on oublie le +1, on multiplie par des valeurs proches de 0 et on écrase presque tout le vecteur, d'où l'écart de 25,1. Une fois le +1 ajouté, l'écart retombe à 0.
+
+## 4 décembre 2026 · Étape 1 (suite), l'attention
+
+Aujourd'hui pour le code de l'attention on est passé par des étapes plutôt intéressantes, avec des techniques que je ne connaissais pas à la base.
+
+### Normalisation du flux résiduel
+
+Dans un premier temps on a normalisé le flux résiduel grâce à la RMSNorm. On aurait pu utiliser la version de PyTorch avec torch.nn.RMSNorm, mais l'important était surtout de la coder à la main une première fois pour voir son effet. En utilisant directement PyTorch, je n'aurais d'ailleurs pas remarqué la subtilité du 1 + w dans la norme de Gemma.
+
+### Q, K et V
+
+Ensuite on a fabriqué les vecteurs Q, K et V. Chaque token fabrique trois vecteurs à partir de son flux résiduel
+- une Query, en gros la question que le token pose aux autres tokens
+- une Key, ce que le token contient et qui permet aux autres de le trouver
+- une Value, l'information qu'il transmet si un autre token le regarde
+
+Ce qui est important ici, c'est de normaliser les Q et les K avant de calculer les scores. Si on ne le fait pas, ces vecteurs peuvent devenir tellement grands que leurs produits scalaires explosent, et le softmax donnerait alors presque 100 % à un seul token, ce qui n'est pas intéressant. Gemma 3 normalise donc les Q et les K de chaque tête avec une RMSNorm. Les V, eux, ne sont pas normalisés puisqu'ils ne servent pas à calculer les scores.
+
+### RoPE
+
+Vient ensuite une étape intéressante, celle des RoPE, qui pour être honnête m'était complètement inconnue. À la base je pensais que Gemma fonctionnait comme le transformer original ou GPT-2, qui ajoutent un vecteur de position à chaque token dès la couche d'embedding. Mais ici c'est différent, il n'y a pas ce vecteur. Alors comment le modèle fait-il la différence entre "Le chien mord" et "Mord chien le" ? C'est là que RoPE entre en jeu.
+
+Cette technique repose sur la rotation des vecteurs. Juste avant de calculer les scores, on fait tourner les Q et les K de chaque token d'un angle qui dépend de sa position. Prenons un exemple pour que ce soit plus parlant. Dans la phrase "Le chien mord", faisons comme si un token correspondait à un mot. On a donc le token 1 "Le", le token 2 "chien" et le token 3 "mord". On fait tourner les vecteurs du token 1 d'un angle 1 × θ, ceux du token 2 de 2 × θ et ceux du token 3 de 3 × θ.
+
+En faisant cela, le score entre deux tokens ne dépend plus de leur position absolue mais seulement de l'écart p − j entre eux. "mord" qui regarde "chien" obtient le même décalage que n'importe quel token qui regarde son voisin direct, ailleurs dans la phrase. Le modèle raisonne donc naturellement en distances. Comme une rotation ne change pas la longueur d'un vecteur, la position est ajoutée sans abîmer le contenu. Je l'ai vérifié dans le notebook en calculant le score d'une même requête et d'une même clé placées à distance 2 en début puis en fin de phrase, et j'obtiens bien deux scores identiques.
+
+En pratique, un vecteur de tête de 256 valeurs est découpé en 128 paires, et chaque paire tourne à sa propre vitesse. Les paires rapides permettent de distinguer les tokens voisins, les paires lentes les tokens éloignés, un peu comme la trotteuse, l'aiguille des minutes et celle des heures d'une horloge. Gemma 3 utilise en plus deux réglages différents selon les couches. Les couches locales, qui ne regardent que les 512 derniers tokens, utilisent une base de 10 000, et les couches globales, qui regardent toute la séquence, une base de 1 000 000 pour gérer les très longues distances.
+
+### Masque causal
+
+À quoi sert le masque causal dans la couche d'attention ? Le modèle est entraîné à prédire le token suivant à partir des tokens précédents. Si un token pouvait regarder ceux qui viennent après lui, il pourrait simplement recopier la réponse au lieu de la prédire, et le modèle n'apprendrait rien. Au moment de générer du texte, ces tokens futurs n'existent d'ailleurs pas encore. On applique donc un masque sur les scores d'attention, juste avant le softmax. Toutes les cases où un token regarderait un token futur reçoivent la valeur −∞, que le softmax transforme en un poids de 0 %. Chaque token ne peut ainsi s'appuyer que sur lui-même et sur les tokens qui le précèdent. Je trouvais intéressant d'en parler car c'est une règle qui nous paraît évidente quand on lit un texte, puisqu'on découvre les mots dans l'ordre, mais qui doit être imposée mathématiquement au modèle.
+
+<!-- À rédiger avant de push :
+- Scores, softmax et sortie du bloc (recopie de K et V, échelle 1/16, o_proj, normalisation post-attention, ajout au flux)
+- MLP gated (GELU, 108 neurones actifs sur 6912 pour le dernier token)
+- Vérification par hooks et leçon du bug du +1
+- Assemblage des 26 couches (écarts couche par couche, figure de la norme du flux résiduel)
+- Logits finaux : notre propre forward retrouve "Okay" à 98,11 %
+-->
+
+### Logit lens
+
+Une fois le forward terminé, on peut se demander à quel moment le modèle "décide" de répondre "Okay". Pour cela on utilise le logit lens. Après chaque couche, on applique au flux résiduel du dernier token la normalisation finale puis W_U, comme si c'était la dernière couche, et on regarde ce que le modèle prédirait. Dans le tableau, l'étape 0 correspond à la sortie de l'embedding et l'étape i à la sortie de la couche i − 1.
+
+```
+Étape | top-1 lu à cette étape        | P('Okay') | rang de 'Okay'
+    0 | '\n'                         |    0.00% | 8963
+    1 | '4'                          |    0.00% | 98211
+    2 | '4'                          |    0.00% | 85940
+    3 | '4'                          |    0.00% | 67913
+    4 | '4'                          |    0.00% | 67359
+    5 | '4'                          |    0.00% | 82564
+    6 | '4'                          |    0.00% | 150977
+    7 | '1'                          |    0.00% | 83707
+    8 | '1'                          |    0.00% | 87744
+    9 | '1'                          |    0.00% | 38720
+   10 | '1'                          |    0.00% | 11445
+   11 | ' I'                         |    0.00% | 17676
+   12 | ' I'                         |    0.00% | 1832
+   13 | ' I'                         |    0.01% | 284
+   14 | 'I'                          |    0.03% | 84
+   15 | 'I'                          |    0.05% | 87
+   16 | 'I'                          |    0.46% | 12
+   17 | 'As'                         |    6.44% | 3
+   18 | 'Well'                       |   22.16% | 2
+   19 | 'Okay'                       |   39.87% | 1
+   20 | 'Well'                       |   10.50% | 2
+   21 | 'Well'                       |    9.09% | 2
+   22 | 'Well'                       |    8.62% | 2
+   23 | 'Well'                       |   13.10% | 2
+   24 | 'Okay'                       |   34.82% | 1
+   25 | 'Okay'                       |   53.48% | 1
+   26 | 'Okay'                       |   98.11% | 1
+```
+
+Dans les premières étapes, "Okay" est très loin dans le classement et s'éloigne même jusqu'à l'étape 6, où il tombe au rang 150 977. Les tokens lus à ces étapes sont surtout des chiffres comme "4" ou "1", qui n'ont rien à voir avec la phrase. Il faut faire attention à ne pas surinterpréter ce résultat. W_U a été appris pour lire le flux résiduel final, la lecture des premières couches est donc peu fiable. Ce qu'on peut dire, c'est que la réponse n'est pas encore formée à ce stade.
+
+À partir de l'étape 10, "Okay" remonte progressivement, entre dans le top 100 à l'étape 14 puis dans le top 3 à l'étape 17. La décision se joue ensuite entre "Okay" et "Well". "Okay" passe premier à l'étape 19 avec 39,87 %, puis "Well" reprend la tête des étapes 20 à 23, avant que "Okay" ne repasse devant à l'étape 24. Entre l'étape 21, où "Okay" n'a que 9 % et reste deuxième, et l'étape 26, où il atteint 98,11 %, le modèle passe donc du doute à une quasi-certitude en seulement 5 couches. La réponse se construit progressivement au fil des couches et ne se fige vraiment qu'à la toute fin.
+
+Ce résultat me donne une première intuition pour la suite. Agir dans les premières couches ne semble pas pertinent, puisque la réponse n'y est pas encore formée. Agir dans les toutes dernières couches risque d'être trop tard, puisque le modèle y fige sa décision. Il faudrait plutôt agir dans les couches du milieu, avant que le modèle ne tranche. Ce n'est pour l'instant qu'une hypothèse. Le logit lens montre où se forme le premier mot de la réponse, pas où se trouve un concept comme la colère, qui peut très bien apparaître plus tôt. Ce sont les probes de l'étape 3 qui nous diront à quelles couches la colère est vraiment représentée.
 
 ### Prochaines étapes
-- Coder l'attention (q_norm et k_norm, RoPE, recopie de K et V pour les 4 têtes)
-- Coder le MLP gated
-- Assembler les 26 couches et comparer couche par couche avec Hugging Face
-- Normalisation finale, W_U et comparaison des logits
-- Logit lens
+- Étape 2, construire le jeu de paires de réponses énervées et calmes
+- Définir la mesure de la colère et de la cohérence des réponses
